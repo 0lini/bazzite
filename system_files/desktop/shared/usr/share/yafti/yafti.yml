@@ -32,6 +32,18 @@ screens:
   - title: "Install Applications"
     description: "Get and configure software"
     actions:
+      - id: "1password"
+        title: "1Password"
+        description: "Password manager desktop app — installed using Brew."
+        default: false
+        status_script: "ujust install-1password status"
+        options:
+          - id: "install"
+            label: "Install 1Password"
+            script: 'ujust install-1password install; status=$?; echo; echo "Press Enter to close..."; read -r _; exit $status'
+          - id: "uninstall"
+            label: "Uninstall 1Password"
+            script: 'ujust install-1password uninstall; status=$?; echo; echo "Press Enter to close..."; read -r _; exit $status'
       - id: "amethyst-mod-manager"
         title: "Amethyst Mod Manager"
         description: "A powerful MO2-like mod manager which supports many games."
