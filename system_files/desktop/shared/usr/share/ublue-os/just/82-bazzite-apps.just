@@ -399,7 +399,7 @@ install-displaylink ACTION="":
         exit 0
     fi
 
-# Manage the 1Password desktop app, installed from Universal Blue's Homebrew tap. Options: status | install | uninstall
+# Manage the 1Password desktop app and CLI, installed from Universal Blue's Homebrew tap. Options: status | install | uninstall
 [group("apps")]
 install-1password ACTION="":
     #!/usr/bin/env bash
@@ -428,7 +428,7 @@ install-1password ACTION="":
     }
 
     get_status_token() {
-        if brew_package 1password-gui-linux; then
+        if brew_package 1password-gui-linux && brew_package 1password-cli-linux; then
             echo "install"
         else
             echo "uninstall"
@@ -436,9 +436,11 @@ install-1password ACTION="":
     }
 
     get_current_status() {
-        if brew_package 1password-gui-linux; then
+        if brew_package 1password-gui-linux && brew_package 1password-cli-linux; then
             echo "{{ BOLD }}{{ GREEN }}Installed{{ NORMAL }}"
-        elif layered_package 1password; then
+        elif brew_package 1password-gui-linux || brew_package 1password-cli-linux; then
+            echo "{{ BOLD }}{{ YELLOW }}Partially Installed{{ NORMAL }}"
+        elif layered_package 1password || layered_package 1password-cli; then
             echo "{{ YELLOW }}Installed (layered){{ NORMAL }}"
         else
             echo "{{ RED }}Not Installed{{ NORMAL }}"
@@ -446,31 +448,59 @@ install-1password ACTION="":
     }
 
     install_1password() {
-        if brew_package 1password-gui-linux; then
-            echo "1Password is already installed."
+        brew_packages=()
+        for pkg in 1password-gui-linux 1password-cli-linux; do
+            if brew_package "$pkg"; then
+                echo "$pkg is already installed, skipping."
+            else
+                brew_packages+=("$pkg")
+            fi
+        done
+
+        if [ ${#brew_packages[@]} -eq 0 ]; then
+            echo "No changes were made."
             return 0
         fi
-        if layered_package 1password; then
-            echo >&2 "1Password is already layered with rpm-ostree."
-            echo >&2 "Run 'rpm-ostree uninstall 1password', reboot, then run this again."
+
+        layered_packages=()
+        for pkg in 1password 1password-cli; do
+            if layered_package "$pkg"; then
+                layered_packages+=("$pkg")
+            fi
+        done
+
+        if [ ${#layered_packages[@]} -gt 0 ]; then
+            echo >&2 "Already layered with rpm-ostree: ${layered_packages[*]}"
+            echo >&2 "Run 'rpm-ostree uninstall ${layered_packages[*]}', reboot, then run this again."
             exit 1
         fi
+
         brew trust ublue-os/tap
         brew tap ublue-os/tap
-        # The cask needs root for its polkit policy and browser integration
+        echo "Installing: ${brew_packages[*]}"
+        # The casks need root for groups, permissions and browser integration
         sudo -v || exit 1
-        env -u SUDO_ASKPASS brew install --cask 1password-gui-linux
-        echo "1Password has been installed."
+        env -u SUDO_ASKPASS brew install --cask "${brew_packages[@]}"
+        echo 'Complete.'
     }
 
     uninstall_1password() {
-        if ! brew_package 1password-gui-linux; then
+        brew_packages=()
+        for pkg in 1password-gui-linux 1password-cli-linux; do
+            if brew_package "$pkg"; then
+                brew_packages+=("$pkg")
+            fi
+        done
+
+        if [ ${#brew_packages[@]} -eq 0 ]; then
             echo "1Password is not installed with Homebrew."
             return 0
         fi
+
+        echo "Uninstalling: ${brew_packages[*]}"
         sudo -v || exit 1
-        env -u SUDO_ASKPASS brew uninstall --cask 1password-gui-linux
-        echo "1Password has been uninstalled."
+        env -u SUDO_ASKPASS brew uninstall --cask "${brew_packages[@]}"
+        echo 'Complete.'
     }
 
     OPTION="{{ ACTION }}"
@@ -478,8 +508,8 @@ install-1password ACTION="":
         echo "Usage: ujust install-1password <option>"
         echo "  <option>: Specify the quick option to skip the prompt"
         echo "  Use 'status' to print the current portal token"
-        echo "  Use 'install' to install 1Password"
-        echo "  Use 'uninstall' to uninstall 1Password"
+        echo "  Use 'install' to install 1Password and its CLI"
+        echo "  Use 'uninstall' to uninstall 1Password and its CLI"
         exit 0
     elif [[ "$OPTION" == "status" ]]; then
         get_status_token
